@@ -25,6 +25,7 @@ import pytest
 
 from flink_agents.api.events.event import Event, InputEvent, OutputEvent
 from flink_agents.api.runner_context import RunnerContext
+from flink_agents.plan import function as plan_function
 from flink_agents.plan.function import (
     JavaFunction,
     PythonFunction,
@@ -275,6 +276,28 @@ def test_call_python_function_different_modules() -> None:
         ("flink_agents.plan.tests.test_function", "check_class"),
     ]
     assert sorted(cache_keys) == sorted(expected_keys)
+
+
+def test_call_python_function_survives_concurrent_cache_clear(monkeypatch) -> None:
+    """A cache clear between lookup and use must not raise KeyError."""
+    clear_python_function_cache()
+    module = "flink_agents.plan.tests.test_function"
+    qualname = "function_for_caching"
+    call_python_function(module, qualname, (1,))
+
+    class ClearingCache(dict):
+        def __contains__(self, key: object) -> bool:
+            present = super().__contains__(key)
+            self.clear()
+            return present
+
+    monkeypatch.setattr(
+        plan_function,
+        "_PYTHON_FUNCTION_CACHE",
+        ClearingCache(plan_function._PYTHON_FUNCTION_CACHE),
+    )
+
+    assert call_python_function(module, qualname, (3,)) == 6
 
 
 def test_clear_python_function_cache() -> None:

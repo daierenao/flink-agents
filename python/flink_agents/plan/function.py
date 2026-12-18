@@ -391,14 +391,13 @@ def call_python_function(module: str, qualname: str, func_args: Tuple[Any, ...])
     """
     cache_key = (module, qualname)
 
-    python_func = None
-
-    if cache_key not in _PYTHON_FUNCTION_CACHE:
+    # Look up once: a dependency-generation refresh in another job can clear
+    # the cache between a membership check and the indexed read.
+    python_func = _PYTHON_FUNCTION_CACHE.get(cache_key)
+    if python_func is None:
         python_func = PythonFunction(module=module, qualname=qualname)
         if python_func.is_cacheable():
             _PYTHON_FUNCTION_CACHE[cache_key] = python_func
-    else:
-        python_func = _PYTHON_FUNCTION_CACHE[cache_key]
 
     func_result = python_func(*func_args)
     return func_result
